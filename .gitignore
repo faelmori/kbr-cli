@@ -23,6 +23,6 @@ pipeline.yaml
 app.*.yaml
 kind.yaml
 
-cmd/kuberoCli/VERSION
+bkp/kuberoCli/VERSION
 
 .kubero

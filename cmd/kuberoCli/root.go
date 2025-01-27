@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"kubero/pkg/api"
+	"kubero/pkg/config"
+	"kubero/pkg/db"
 	"log"
 	"os"
 	"reflect"
 	"strings"
-
-	"kubero/pkg/kuberoApi"
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/go-git/go-billy/v5/osfs"
@@ -32,47 +33,34 @@ var (
 	force               bool
 	repoSimpleList      []string
 	client              *resty.Request
-	api                 *kuberoApi.KuberoClient
+	apiClient           *api.KuberoClient
 	contextSimpleList   []string
 	currentInstanceName string
 	instanceList        map[string]Instance
 	instanceNameList    []string
 	currentInstance     Instance
-	kuberoCliVersion    string
+	CliVersion          string
 	pipelineConfig      *viper.Viper
 	credentialsConfig   *viper.Viper
 	db                  *gorm.DB
 )
 
-var rootCmd = &cobra.Command{
-	Use:     "kubero",
-	Short:   "Kubero is a platform as a service (PaaS) that enables developers to build, run, and operate applications on Kubernetes.",
-	Version: kuberoCliVersion,
-	Long: `
-	,--. ,--.        ,--.
-	|  .'   /,--.,--.|  |-.  ,---. ,--.--. ,---.
-	|  .   ' |  ||  || .-. '| .-. :|  .--'| .-. |
-	|  |\   \'  ''  '| '-' |\   --.|  |   ' '-' '
-	'--' '--' '----'  '---'  '----''--'    '---'
-Documentation:
-  https://docs.kubero.dev
-`,
-}
+var cliCmd *cobra.Command
 
-func Execute() {
+func Execute(rootCmd *cobra.Command) {
+	cliCmd = rootCmd
+
+	cliCmd.CompletionOptions.HiddenDefaultCmd = true
+	initDB()
+
 	loadCLIConfig()
 	loadCredentials()
-	api = new(kuberoApi.KuberoClient)
-	client = api.Init(currentInstance.ApiUrl, credentialsConfig.GetString(currentInstanceName))
-	err := rootCmd.Execute()
+	apiClient = api.NewKuberoClient(currentInstance.ApiUrl, credentialsConfig.GetString(currentInstanceName))
+	client = apiClient.Init()
+	err := cliCmd.Execute()
 	if err != nil {
 		os.Exit(1)
 	}
-}
-
-func init() {
-	rootCmd.CompletionOptions.HiddenDefaultCmd = true
-	initDB()
 }
 
 func initDB() {
@@ -99,14 +87,6 @@ func printCLI(table *tablewriter.Table, r *resty.Response) {
 func promptWarning(msg string) {
 	_, _ = cfmt.Println("{{\n⚠️   " + msg + ".\n}}::yellow")
 }
-
-//func promptBanner(msg string) {
-//	_, _ = cfmt.Printf(`
-//    {{                                                                            }}::bgRed
-//    {{  %-72s  }}::bgRed|#ffffff
-//    {{                                                                            }}::bgRed
-//	`, msg)
-//}
 
 func promptLine(question, options, def string) string {
 	if def != "" && force {
@@ -152,7 +132,7 @@ func confirmationLine(question, def string) bool {
 }
 
 func loadRepositories() {
-	res, err := api.GetRepositories()
+	res, err := apiClient.GetRepositories()
 	if res == nil {
 		fmt.Println("Error: Can't reach Kubero API. Make sure, you are logged in.")
 		os.Exit(1)
@@ -182,7 +162,7 @@ func loadRepositories() {
 }
 
 func loadContexts() {
-	cont, _ := api.GetContexts()
+	cont, _ := apiClient.GetContexts()
 	var contexts Contexts
 	jsonUnmarshalErr := json.Unmarshal(cont.Body(), &contexts)
 	if jsonUnmarshalErr != nil {
@@ -239,20 +219,6 @@ func getIACBaseDir() string {
 	}
 	return basePath
 }
-
-//func loadConfigs(basePath, pipelineName string) {
-//	baseDir := getIACBaseDir()
-//	dir := baseDir + "/" + pipelineName
-//	pipelineConfig = viper.New()
-//	pipelineConfig.SetConfigName("pipeline")
-//	pipelineConfig.SetConfigType("yaml")
-//	pipelineConfig.AddConfigPath(dir)
-//	readInConfigErr := pipelineConfig.ReadInConfig()
-//	if readInConfigErr != nil {
-//		fmt.Println("Error while loading pipeline config file:", readInConfigErr)
-//		return
-//	}
-//}
 
 func loadConfigs(pipelineName string) {
 	baseDir := getIACBaseDir()
