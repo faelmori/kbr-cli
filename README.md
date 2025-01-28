@@ -33,7 +33,7 @@ Manually build and package the binary.
 #### **Steps**
 1. Clone the project repository (you may fork it first for proper tagging):
     ```shell
-    git clone git@github.com:faelmori/kubero-cli.git
+    git clone git@github.com:kubero-dev/kubero-cli.git
     ```
 2. Navigate to the project directory:
     ```shell
